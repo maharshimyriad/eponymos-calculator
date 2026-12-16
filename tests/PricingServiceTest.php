@@ -49,6 +49,7 @@ class PricingServiceTest extends TestCase
     public function testBenchmarkAndCompetitorDefaultsIncludeSourceAndCheckDate(): void
     {
         $settings = Methodology::defaults();
+        $this->assertSame(150, $settings['pricing']['minimum_monthly_price']);
         foreach (['legacy_small_annual', 'legacy_mid_annual', 'legacy_enterprise_annual'] as $benchmark) {
             $this->assertNotEmpty($settings['benchmarks'][$benchmark . '_source_url']);
             $this->assertNotEmpty($settings['benchmarks'][$benchmark . '_date_checked']);
@@ -61,15 +62,50 @@ class PricingServiceTest extends TestCase
         $this->assertNull((new Methodology())->validate());
     }
 
+    public function testMinimumMonthlyPriceFloorComesFromMethodologyAndFlowsIntoAnnualCalculations(): void
+    {
+        $methodology = new Methodology(['pricing' => ['minimum_monthly_price' => 150]]);
+        $result = (new PricingService())->calculate([
+            'active_users' => 1,
+            'active_days' => 4,
+        ], $methodology);
+
+        $this->assertSame('casual', $result['plan']);
+        $this->assertSame(150.0, $result['casual_monthly']);
+        $this->assertSame(150.0, $result['monthly_estimate']);
+        $this->assertSame(1800.0, $result['annual_estimate']);
+        $this->assertSame(8200.0, $result['stage_1_annual_saving']);
+
+        $higherFloor = new Methodology(['pricing' => ['minimum_monthly_price' => 200]]);
+        $higherFloorResult = (new PricingService())->calculate([
+            'active_users' => 1,
+            'active_days' => 4,
+        ], $higherFloor);
+        $this->assertSame(200.0, $higherFloorResult['monthly_estimate']);
+    }
+
+    public function testConfiguredMinimumCannotLowerTheGlobalMonthlyFloor(): void
+    {
+        $methodology = new Methodology(['pricing' => ['minimum_monthly_price' => 50]]);
+        $result = (new PricingService())->calculate([
+            'active_users' => 1,
+            'active_days' => 4,
+        ], $methodology);
+
+        $this->assertSame(150.0, $methodology->get('pricing.minimum_monthly_price'));
+        $this->assertSame(150.0, $result['monthly_estimate']);
+        $this->assertSame(1800.0, $result['annual_estimate']);
+    }
+
     public function testCasualPricingAndFirstUpgradeTrigger(): void
     {
         $result = (new PricingService())->calculate(['active_users' => 1], $this->methodology());
 
         $this->assertSame('casual', $result['plan']);
-        $this->assertSame(105.0, $result['monthly_estimate']);
+        $this->assertSame(150.0, $result['monthly_estimate']);
         $this->assertSame(21.0, $result['active_user_days']);
         $this->assertSame(7, $result['upgrade_trigger_users']);
-        $this->assertSame(8740.0, $result['stage_1_annual_saving']);
+        $this->assertSame(8200.0, $result['stage_1_annual_saving']);
         $this->assertSame('casual', $result['recommended_plan']);
         $this->assertTrue($result['qualifies_professional'] === false);
         $this->assertSame('small_team', $result['legacy_segment']);
@@ -136,7 +172,7 @@ class PricingServiceTest extends TestCase
     public static function expectedOutputCases(): array
     {
         return [
-            [1, 21, 105, 696, 2879, 'casual', 105, 0, 8740],
+            [1, 21, 150, 696, 2879, 'casual', 150, 0, 8200],
             [5, 21, 525, 696, 2879, 'casual', 525, 0, 3700],
             [6, 21, 630, 696, 2879, 'casual', 630, 0, 3110],
             [7, 21, 735, 696, 2879, 'professional', 696, 39, 2990],
@@ -273,7 +309,7 @@ class PricingServiceTest extends TestCase
         $this->assertNull($result['extra_user_monthly']);
     }
 
-    public function testOneUserOnMostDaysCostsSeventyFiveDollars(): void
+    public function testOneUserOnMostDaysUsesMinimumMonthlyPrice(): void
     {
         $result = (new PricingService())->calculate([
             'active_users' => 1,
@@ -281,7 +317,7 @@ class PricingServiceTest extends TestCase
         ], $this->methodology());
 
         $this->assertSame('casual', $result['plan']);
-        $this->assertSame(75.0, $result['monthly_estimate']);
+        $this->assertSame(150.0, $result['monthly_estimate']);
     }
 
     /**

@@ -44,6 +44,7 @@ class MethodologyPage
             'productivity.source_date' => 'Productivity assumptions source date',
             'pricing.months_per_year' => 'K3 Months per year',
             'pricing.maximum_users' => 'Maximum self-serve users',
+            'pricing.minimum_monthly_price' => 'Minimum monthly subscription price ($/month)',
             'pricing.agency_networked_client_threshold' => 'Agency client threshold for Networked',
             'pricing.agency_networked_nudge_min_clients' => 'Agency Networked nudge minimum clients',
             'pricing.agency_networked_nudge_max_clients' => 'Agency Networked nudge maximum clients',
@@ -84,7 +85,8 @@ class MethodologyPage
             $value = esc_attr((string)$methodology->get($path, ''));
             $type = strpos($path, 'source_url') !== false ? 'url' : (strpos($path, 'date_checked') !== false || strpos($path, 'source_date') !== false ? 'date' : (is_numeric($methodology->get($path)) || strpos($path, '_annual') !== false ? 'number' : 'text'));
             $step = $type === 'number' ? ' step="any"' : '';
-            echo '<p><label><strong>' . esc_html($label) . '</strong><br><input class="regular-text" type="' . esc_attr($type) . '"' . $step . ' name="methodology[' . esc_attr(str_replace('.', '][', $path)) . ']" value="' . $value . '"></label></p>';
+            $minimum = $path === 'pricing.minimum_monthly_price' ? ' min="' . Methodology::MINIMUM_MONTHLY_PRICE . '"' : '';
+            echo '<p><label><strong>' . esc_html($label) . '</strong><br><input class="regular-text" type="' . esc_attr($type) . '"' . $step . $minimum . ' name="methodology[' . esc_attr(str_replace('.', '][', $path)) . ']" value="' . $value . '"></label></p>';
         }
         echo '<h2>Competitor tool costs</h2><table class="widefat striped"><thead><tr><th>Tool</th><th>Monthly value</th><th>Source URL</th><th>Date checked</th></tr></thead><tbody>';
         foreach ((array) $methodology->get('competitor_costs', []) as $key => $cost) {

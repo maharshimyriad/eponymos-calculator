@@ -9,7 +9,8 @@ class Methodology
 {
     const OPTION = 'eponymos_calculation_methodology';
     const TABLE_KEY = 'calculation';
-    const VERSION = '6';
+    const VERSION = '7';
+    const MINIMUM_MONTHLY_PRICE = 150;
 
     public static function defaults(): array
     {
@@ -39,6 +40,7 @@ class Methodology
                 'networked_monthly_price' => null,
                 'monthly_price_per_user' => null,
                 'maximum_users' => 500,
+                'minimum_monthly_price' => self::MINIMUM_MONTHLY_PRICE,
                 'agency_networked_client_threshold' => 26,
                 'agency_networked_nudge_min_clients' => 11,
                 'agency_networked_nudge_max_clients' => 25,
@@ -92,6 +94,12 @@ class Methodology
     {
         $legacyTierPercent = $settings['pricing']['tier_price_percent_of_legacy'] ?? null;
         $this->settings = self::merge(self::defaults(), $settings);
+        if (is_numeric($this->settings['pricing']['minimum_monthly_price'])) {
+            $this->settings['pricing']['minimum_monthly_price'] = (float) max(
+                self::MINIMUM_MONTHLY_PRICE,
+                (float) $this->settings['pricing']['minimum_monthly_price']
+            );
+        }
         if (is_numeric($legacyTierPercent)) {
             if (!array_key_exists('professional_annual_base', $settings['plans'] ?? [])) {
                 $this->settings['plans']['professional_annual_base'] = (float) ($settings['benchmarks']['legacy_mid_annual'] ?? self::defaults()['benchmarks']['legacy_mid_annual']) * (float) $legacyTierPercent;
@@ -137,7 +145,7 @@ class Methodology
 
     public function validate(): ?WP_Error
     {
-        foreach (['roi.annual_periods', 'usage.price_per_active_user_day', 'usage.working_days_per_month', 'usage.frequency_days.every_working_day', 'usage.frequency_days.most_days', 'usage.frequency_days.few_days_a_week', 'usage.frequency_days.occasionally', 'productivity.current_hours_per_pitch', 'productivity.new_hours_per_pitch', 'productivity.hourly_rate', 'pricing.months_per_year', 'pricing.commitment_months', 'pricing.maximum_users', 'pricing.agency_networked_client_threshold', 'pricing.agency_networked_nudge_min_clients', 'pricing.agency_networked_nudge_max_clients', 'pricing.casual_nudge_users_before_trigger', 'benchmarks.legacy_small_annual', 'benchmarks.legacy_mid_annual', 'benchmarks.legacy_enterprise_annual', 'benchmarks.legacy_small_user_limit', 'benchmarks.legacy_mid_user_limit', 'benchmarks.legacy_enterprise_anchor_users', 'plans.professional_annual_base', 'plans.professional_included_users', 'plans.professional_additional_user_annual', 'plans.enterprise_annual_base', 'plans.enterprise_included_users', 'plans.enterprise_switch_point_users', 'plans.enterprise_nudge_users_before_trigger', 'plans.enterprise_contact_nudge_users'] as $path) {
+        foreach (['roi.annual_periods', 'usage.price_per_active_user_day', 'usage.working_days_per_month', 'usage.frequency_days.every_working_day', 'usage.frequency_days.most_days', 'usage.frequency_days.few_days_a_week', 'usage.frequency_days.occasionally', 'productivity.current_hours_per_pitch', 'productivity.new_hours_per_pitch', 'productivity.hourly_rate', 'pricing.months_per_year', 'pricing.commitment_months', 'pricing.maximum_users', 'pricing.minimum_monthly_price', 'pricing.agency_networked_client_threshold', 'pricing.agency_networked_nudge_min_clients', 'pricing.agency_networked_nudge_max_clients', 'pricing.casual_nudge_users_before_trigger', 'benchmarks.legacy_small_annual', 'benchmarks.legacy_mid_annual', 'benchmarks.legacy_enterprise_annual', 'benchmarks.legacy_small_user_limit', 'benchmarks.legacy_mid_user_limit', 'benchmarks.legacy_enterprise_anchor_users', 'plans.professional_annual_base', 'plans.professional_included_users', 'plans.professional_additional_user_annual', 'plans.enterprise_annual_base', 'plans.enterprise_included_users', 'plans.enterprise_switch_point_users', 'plans.enterprise_nudge_users_before_trigger', 'plans.enterprise_contact_nudge_users'] as $path) {
             $value = $this->get($path);
             if ($value === null || $value === '' || !is_numeric($value) || (float) $value < 0) return new WP_Error('calculation_configuration_missing', 'Calculation methodology is incomplete.', ['path' => $path, 'status' => 500]);
         }
@@ -213,6 +221,7 @@ class Methodology
                 'networked_monthly_price' => $settings['pricing']['networked_monthly_price'] ?? null,
                 'monthly_price_per_user' => $settings['pricing']['monthly_price_per_user'] ?? null,
                 'maximum_users' => $settings['pricing']['maximum_users'] ?? null,
+                'minimum_monthly_price' => $settings['pricing']['minimum_monthly_price'] ?? null,
                 'agency_networked_client_threshold' => $settings['pricing']['agency_networked_client_threshold'] ?? null,
                 'agency_networked_nudge_min_clients' => $settings['pricing']['agency_networked_nudge_min_clients'] ?? null,
                 'agency_networked_nudge_max_clients' => $settings['pricing']['agency_networked_nudge_max_clients'] ?? null,

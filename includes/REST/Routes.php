@@ -1075,14 +1075,16 @@ class Routes
       (array) ($submission['pricing_result'] ?? []),
       $attach_pdf,
       $report_file,
-      $is_test
+      $is_test,
+      $this->submission_organization_name($submission)
     );
     $this->notify_submission_client(
       (int) $submission_id,
       $notification_email,
       $attach_pdf,
       $report_file,
-      $is_test
+      $is_test,
+      $submission
     );
   }
 
@@ -1092,6 +1094,23 @@ class Routes
       'MIME-Version: 1.0',
       'Content-Type: text/html; charset=UTF-8',
     ];
+  }
+
+  private function submission_admin_url(int $submission_id): string
+  {
+    return add_query_arg(
+      ['page' => 'eponymos-submissions', 'submission_id' => $submission_id],
+      admin_url('admin.php')
+    );
+  }
+
+  private function submission_organization_name(array $submission): string
+  {
+    $answers = (array) ($submission['answers'] ?? []);
+    $name = $answers['organization_name'] ?? '';
+    if (is_array($name))
+      $name = implode(', ', array_map('strval', $name));
+    return trim((string) $name);
   }
 
   private function send_notification_mail(int $submission_id, string $recipient, string $subject, string $message, array $headers, array $attachments, string $notification_type, string $stage_label): bool
@@ -1129,43 +1148,75 @@ class Routes
     return $sent;
   }
 
-  private function build_stage_1_client_message(int $submission_id): string
+  private function monthly_estimate_label(array $pricing, string $fallback): string
   {
+    if (($pricing['plan'] ?? '') === 'networked') {
+      return 'Contact us for pricing';
+    }
+    if (!is_numeric($pricing['monthly_estimate'] ?? null)) {
+      return $fallback;
+    }
+    return '$' . number_format(
+      max(Methodology::MINIMUM_MONTHLY_PRICE, (float) $pricing['monthly_estimate']),
+      2
+    );
+  }
+
+  private function build_stage_1_client_message(array $submission): string
+  {
+    $monthly = $this->monthly_estimate_label((array) ($submission['pricing_result'] ?? []), 'Contact us for pricing');
+    $plan = (string) ($submission['pricing_result']['plan'] ?? '');
+    $plan_label = $plan === 'networked' ? 'Networked (custom pricing)' : ($plan !== '' ? ucfirst($plan) : 'Not available');
     return '<!doctype html><html><body style="margin:0;padding:24px;background:#f5f2f8;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">'
       . '<div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e9dfe9;border-radius:10px;overflow:hidden;box-shadow:0 2px 10px rgba(23,18,47,0.04);">'
       . '<div style="padding:24px 28px;background:#17122f;color:#ffffff;">'
-      . '<div style="font-size:24px;line-height:1.3;font-weight:700;letter-spacing:0.2px;">Submission received</div>'
+      . '<div style="font-size:24px;line-height:1.3;font-weight:700;color:#ffffff;">Your Eponymos&trade; Pricing Estimate</div>'
       . '</div>'
       . '<div style="padding:28px 28px 20px;">'
-      . '<p style="margin:0 0 18px;font-size:15px;line-height:1.7;color:#2b2f36;">Thank you for taking the time to complete the questionnaire. Your submission has been received and is now being reviewed.</p>'
+      . '<p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#2b2f36;">Thank you for completing the Eponymos&trade; Pricing Calculator.</p>'
+      . '<p style="margin:0 0 18px;font-size:15px;line-height:1.7;color:#2b2f36;">Based on your responses, your estimated Eponymos&trade; subscription is:</p>'
       . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid #eadcf1;background:#ffffff;">'
-      . '<tr style="background:#ffffff;"><td style="padding:14px 16px;border-bottom:1px solid #eadcf1;font-weight:700;width:180px;color:#17122f;">Submission ID</td><td style="padding:14px 16px;border-bottom:1px solid #eadcf1;color:#2b2f36;">#' . esc_html((string) $submission_id) . '</td></tr>'
+      . '<tr><td style="padding:12px 16px;border-bottom:1px solid #eadcf1;font-weight:700;width:42%;color:#17122f;">Recommended Plan</td><td style="padding:12px 16px;border-bottom:1px solid #eadcf1;color:#2b2f36;">' . esc_html($plan_label) . '</td></tr>'
+      . '<tr><td style="padding:12px 16px;font-weight:700;width:42%;color:#17122f;">Estimated Monthly Price</td><td style="padding:12px 16px;color:#2b2f36;">' . esc_html($monthly) . '</td></tr>'
       . '</table>'
-      . '<p style="margin:20px 0 0;font-size:14px;line-height:1.7;color:#4b5563;">This is an automated message from Eponymos. If you have any questions, you can reply to this email and we will get back to you.</p>'
-      . '</div>'
-      . '</div>'
-      . '</body></html>';
+      . '<p style="margin:20px 0 0;font-size:14px;line-height:1.7;color:#4b5563;">If you have any questions or would like to discuss your requirements with our sales team, please contact Bill at <a href="mailto:bill.carey@eponymos.com">bill.carey@eponymos.com</a>.</p>'
+      . '<p style="margin:16px 0 0;font-size:14px;line-height:1.7;color:#4b5563;">We look forward to helping you get started with Eponymos&trade;.</p>'
+      . '<p style="margin:16px 0 0;font-size:14px;line-height:1.7;color:#4b5563;">The Eponymos&trade; Team</p>'
+      . '</div></div></body></html>';
   }
 
-  private function build_stage_2_client_message(int $submission_id): string
+  private function build_stage_2_client_message(string $report_url, bool $pdf_attached): string
   {
+    $report_description = $pdf_attached
+      ? 'Your personalised Full PR Tech Needs Report is attached to this email, providing an overview of your responses and recommendations based on your business requirements.'
+      : 'Your personalised Full PR Tech Needs Report is ready, providing an overview of your responses and recommendations based on your business requirements.';
+    $report_access = $report_url !== ''
+      ? '<p style="margin:0 0 18px;font-size:15px;line-height:1.7;color:#2b2f36;">' . ($pdf_attached ? 'You can also download your report securely ' : 'Download your report securely ') . '<a href="' . esc_url($report_url) . '" style="color:#0000ee;text-decoration:underline;">here</a>.</p>'
+      : '';
+
     return '<!doctype html><html><body style="margin:0;padding:24px;background:#f5f2f8;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">'
       . '<div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e9dfe9;border-radius:10px;overflow:hidden;box-shadow:0 2px 10px rgba(23,18,47,0.04);">'
       . '<div style="padding:24px 28px;background:linear-gradient(135deg,#d64bd7 0%,#ef6299 100%);color:#ffffff;">'
-      . '<div style="font-size:24px;line-height:1.3;font-weight:700;letter-spacing:0.2px;">Your report is ready</div>'
+      . '<div style="font-size:24px;line-height:1.3;font-weight:700;">Your Full PR Tech Needs Report is Ready</div>'
       . '</div>'
       . '<div style="padding:28px 28px 20px;">'
-      . '<p style="margin:0 0 18px;font-size:15px;line-height:1.7;color:#2b2f36;">Thank you for completing the questionnaire. Your personalized report is attached to this email and is ready for review.</p>'
-      . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid #eadcf1;background:#ffffff;">'
-      . '<tr style="background:#ffffff;"><td style="padding:14px 16px;border-bottom:1px solid #eadcf1;font-weight:700;width:180px;color:#17122f;">Submission ID</td><td style="padding:14px 16px;border-bottom:1px solid #eadcf1;color:#2b2f36;">#' . esc_html((string) $submission_id) . '</td></tr>'
-      . '</table>'
-      . '<p style="margin:20px 0 0;font-size:14px;line-height:1.7;color:#4b5563;">This is an automated message from Eponymos. If you have any questions, you can reply to this email and we will get back to you.</p>'
-      . '</div>'
-      . '</div>'
-      . '</body></html>';
+      . '<p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#2b2f36;">Thank you for completing the Eponymos&trade; PR Tech Needs questionnaire.</p>'
+      . '<p style="margin:0 0 18px;font-size:15px;line-height:1.7;color:#2b2f36;">' . esc_html($report_description) . '</p>'
+      . $report_access
+      . '<p style="margin:20px 0 0;font-size:14px;line-height:1.7;color:#4b5563;">If you have any questions about your report or would like to discuss how Eponymos&trade; could support your business, please contact Bill at <a href="mailto:bill.carey@eponymos.com">bill.carey@eponymos.com</a>.</p>'
+      . '<p style="margin:16px 0 0;font-size:14px;line-height:1.7;color:#4b5563;">We look forward to helping you get started with Eponymos&trade;.</p>'
+      . '<p style="margin:16px 0 0;font-size:14px;line-height:1.7;color:#4b5563;">The Eponymos&trade; Team</p>'
+      . '</div></div></body></html>';
   }
 
-  private function notify_submission_client(int $submission_id, string $client_email, bool $attach_pdf = false, string $report_file = '', bool $is_test = false): void
+  private function client_notification_subject(int $submission_id, bool $attach_pdf): string
+  {
+    return $attach_pdf
+      ? sprintf('Your Full PR Tech Needs Report is Ready #%d', $submission_id)
+      : sprintf('Your Eponymos™ Pricing Estimate #%d', $submission_id);
+  }
+
+  private function notify_submission_client(int $submission_id, string $client_email, bool $attach_pdf = false, string $report_file = '', bool $is_test = false, array $submission = []): void
   {
     if ($is_test)
       $client_email = 'client@eponymos-test.invalid';
@@ -1176,20 +1227,22 @@ class Routes
     }
 
     $stage_label = $attach_pdf ? 'stage_2' : 'stage_1';
-    $subject = $attach_pdf
-      ? sprintf('[%s] Your report is ready - submission #%d', wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES), $submission_id)
-      : sprintf('[%s] We received your submission #%d', wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES), $submission_id);
+    $subject = $this->client_notification_subject($submission_id, $attach_pdf);
     if ($is_test)
       $subject = '[TEST] ' . $subject;
 
+    $report_url = $attach_pdf && !empty($submission['id'])
+      ? $this->report_download_url($submission)
+      : '';
+    $pdf_attached = $attach_pdf && $report_file !== '' && is_readable($report_file) && filesize($report_file) > 0;
     $message = $attach_pdf
-      ? $this->build_stage_2_client_message($submission_id)
-      : $this->build_stage_1_client_message($submission_id);
+      ? $this->build_stage_2_client_message($report_url, $pdf_attached)
+      : $this->build_stage_1_client_message($submission);
 
     $headers = [];
     $attachments = [];
 
-    if ($attach_pdf && $report_file && file_exists($report_file)) {
+    if ($pdf_attached) {
       $attachments[] = $report_file;
     } elseif ($attach_pdf) {
       FlowLog::record('pdf_attachment', 'failed', '/eponymos/v1/submit-stage', 'Stored Stage 2 PDF was unavailable for client email attachment.', ['submission_id' => $submission_id, 'notification_type' => 'client', 'stage' => $stage_label]);
@@ -1252,10 +1305,13 @@ class Routes
     return $normalized;
   }
 
-  private function build_stage_1_admin_message(int $submission_id, string $questionnaire_name, array $pricing): string
+  private function build_stage_1_admin_message(int $submission_id, string $questionnaire_name, array $pricing, string $submitter_email, string $submission_url): string
   {
     $questionnaire_label = trim((string) $questionnaire_name) !== '' ? $questionnaire_name : 'Questionnaire';
-    $monthly_label = ($pricing['plan'] ?? '') === 'networked' ? 'Contact us for pricing' : (isset($pricing['monthly_estimate']) ? (string) $pricing['monthly_estimate'] : 'N/A');
+    $monthly_label = $this->monthly_estimate_label($pricing, 'N/A');
+    $submission_link_row = $submission_url !== ''
+      ? '<tr style="background:#fdf5ff;"><td style="padding:14px 16px;font-weight:700;width:180px;color:#17122f;">Submission details</td><td style="padding:14px 16px;color:#2b2f36;"><a href="' . esc_url($submission_url) . '">View submission in WordPress</a></td></tr>'
+      : '';
 
     return '<!doctype html><html><body style="margin:0;padding:24px;background:#f5f2f8;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">'
       . '<div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e9dfe9;border-radius:10px;overflow:hidden;box-shadow:0 2px 10px rgba(23,18,47,0.04);">'
@@ -1266,18 +1322,24 @@ class Routes
       . '<p style="margin:0 0 20px;font-size:15px;line-height:1.7;color:#2b2f36;">A new questionnaire submission has been received and requires attention.</p>'
       . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid #eadcf1;background:#ffffff;">'
       . '<tr style="background:#ffffff;"><td style="padding:14px 16px;border-bottom:1px solid #eadcf1;font-weight:700;width:180px;color:#17122f;">Submission ID</td><td style="padding:14px 16px;border-bottom:1px solid #eadcf1;color:#2b2f36;">#' . esc_html((string) $submission_id) . '</td></tr>'
+      . '<tr style="background:#fdf5ff;"><td style="padding:14px 16px;border-bottom:1px solid #eadcf1;font-weight:700;width:180px;color:#17122f;">Submitter email</td><td style="padding:14px 16px;border-bottom:1px solid #eadcf1;color:#2b2f36;">' . esc_html($submitter_email) . '</td></tr>'
       . '<tr style="background:#fdf5ff;"><td style="padding:14px 16px;border-bottom:1px solid #eadcf1;font-weight:700;width:180px;color:#17122f;">Questionnaire</td><td style="padding:14px 16px;border-bottom:1px solid #eadcf1;color:#2b2f36;">' . esc_html($questionnaire_label) . '</td></tr>'
       . '<tr style="background:#ffffff;"><td style="padding:14px 16px;font-weight:700;color:#17122f;">Monthly estimate</td><td style="padding:14px 16px;color:#2b2f36;">' . esc_html($monthly_label) . '</td></tr>'
+      . $submission_link_row
       . '</table>'
       . '</div>'
       . '</div>'
       . '</body></html>';
   }
 
-  private function build_stage_2_admin_message(int $submission_id, string $questionnaire_name, array $pricing): string
+  private function build_stage_2_admin_message(int $submission_id, string $questionnaire_name, array $pricing, string $submitter_email, string $organization_name, string $submission_url): string
   {
     $questionnaire_label = trim((string) $questionnaire_name) !== '' ? $questionnaire_name : 'Questionnaire';
-    $monthly_label = ($pricing['plan'] ?? '') === 'networked' ? 'Contact us for pricing' : (isset($pricing['monthly_estimate']) ? (string) $pricing['monthly_estimate'] : 'N/A');
+    $monthly_label = $this->monthly_estimate_label($pricing, 'N/A');
+    $organization_label = trim($organization_name) !== '' ? $organization_name : 'Not provided';
+    $submission_link_row = $submission_url !== ''
+      ? '<tr style="background:#fdf5ff;"><td style="padding:14px 16px;font-weight:700;width:180px;color:#17122f;">Submission details</td><td style="padding:14px 16px;color:#2b2f36;"><a href="' . esc_url($submission_url) . '">View submission in WordPress</a></td></tr>'
+      : '';
 
     return '<!doctype html><html><body style="margin:0;padding:24px;background:#f5f2f8;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">'
       . '<div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e9dfe9;border-radius:10px;overflow:hidden;box-shadow:0 2px 10px rgba(23,18,47,0.04);">'
@@ -1288,15 +1350,18 @@ class Routes
       . '<p style="margin:0 0 20px;font-size:15px;line-height:1.7;color:#2b2f36;">The second stage of the questionnaire has been completed and the report is ready for review.</p>'
       . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid #eadcf1;background:#ffffff;">'
       . '<tr style="background:#ffffff;"><td style="padding:14px 16px;border-bottom:1px solid #eadcf1;font-weight:700;width:180px;color:#17122f;">Submission ID</td><td style="padding:14px 16px;border-bottom:1px solid #eadcf1;color:#2b2f36;">#' . esc_html((string) $submission_id) . '</td></tr>'
+      . '<tr style="background:#fdf5ff;"><td style="padding:14px 16px;border-bottom:1px solid #eadcf1;font-weight:700;width:180px;color:#17122f;">Submitter email</td><td style="padding:14px 16px;border-bottom:1px solid #eadcf1;color:#2b2f36;">' . esc_html($submitter_email) . '</td></tr>'
+      . '<tr style="background:#ffffff;"><td style="padding:14px 16px;border-bottom:1px solid #eadcf1;font-weight:700;width:180px;color:#17122f;">Organization</td><td style="padding:14px 16px;border-bottom:1px solid #eadcf1;color:#2b2f36;">' . esc_html($organization_label) . '</td></tr>'
       . '<tr style="background:#fdf5ff;"><td style="padding:14px 16px;border-bottom:1px solid #eadcf1;font-weight:700;width:180px;color:#17122f;">Questionnaire</td><td style="padding:14px 16px;border-bottom:1px solid #eadcf1;color:#2b2f36;">' . esc_html($questionnaire_label) . '</td></tr>'
       . '<tr style="background:#ffffff;"><td style="padding:14px 16px;font-weight:700;color:#17122f;">Monthly estimate</td><td style="padding:14px 16px;color:#2b2f36;">' . esc_html($monthly_label) . '</td></tr>'
+      . $submission_link_row
       . '</table>'
       . '</div>'
       . '</div>'
       . '</body></html>';
   }
 
-  private function notify_submission_admin(int $submission_id, string $questionnaire_name, string $submitter_email, array $pricing, bool $attach_pdf = false, string $report_file = '', bool $is_test = false): void
+  private function notify_submission_admin(int $submission_id, string $questionnaire_name, string $submitter_email, array $pricing, bool $attach_pdf = false, string $report_file = '', bool $is_test = false, string $organization_name = ''): void
   {
     if ($is_test) {
       $recipients = ['admin@eponymos-test.invalid'];
@@ -1318,9 +1383,12 @@ class Routes
     if ($is_test)
       $subject = '[TEST] ' . $subject;
 
+    $submission_url = !$is_test && $submission_id > 0
+      ? $this->submission_admin_url($submission_id)
+      : '';
     $admin_message = $attach_pdf
-      ? $this->build_stage_2_admin_message($submission_id, $questionnaire_name, $pricing)
-      : $this->build_stage_1_admin_message($submission_id, $questionnaire_name, $pricing);
+      ? $this->build_stage_2_admin_message($submission_id, $questionnaire_name, $pricing, $submitter_email, $organization_name, $submission_url)
+      : $this->build_stage_1_admin_message($submission_id, $questionnaire_name, $pricing, $submitter_email, $submission_url);
 
     $headers = [];
     $attachments = [];

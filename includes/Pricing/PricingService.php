@@ -16,6 +16,10 @@ class PricingService
             : (float) $methodology->get('usage.working_days_per_month');
         $unit = $methodology->get('usage.price_per_active_user_day');
         $months = (float) $methodology->get('pricing.months_per_year');
+        $minimumMonthlyPrice = (float) max(
+            Methodology::MINIMUM_MONTHLY_PRICE,
+            (float) $methodology->get('pricing.minimum_monthly_price', Methodology::MINIMUM_MONTHLY_PRICE)
+        );
         if ($working_days <= 0 || $unit === null || (float) $unit < 0 || $months <= 0) {
             return new WP_Error('pricing_configuration_missing', 'Pricing methodology is incomplete.', ['status' => 500]);
         }
@@ -38,13 +42,13 @@ class PricingService
         $networkedTrigger = (int) $enterpriseIncluded + 1;
         $professionalOfferTrigger = (int) floor($professionalAnnual / ((float) $unit * (float) $methodology->get('usage.working_days_per_month') * $months)) + 1;
         $activeUserDays = $users * $working_days;
-        $casualMonthly = $activeUserDays * (float) $unit;
-        $professionalMonthly = ($professionalAnnual + max(0, $users - $professionalIncluded) * $professionalAdditional) / $months;
+        $casualMonthly = max($minimumMonthlyPrice, $activeUserDays * (float) $unit);
+        $professionalMonthly = max($minimumMonthlyPrice, ($professionalAnnual + max(0, $users - $professionalIncluded) * $professionalAdditional) / $months);
         $enterpriseAdditional = $methodology->get('plans.enterprise_additional_user_annual');
         $enterpriseContactRequired = $users > $enterpriseIncluded && !is_numeric($enterpriseAdditional);
         $enterpriseMonthly = $users > $enterpriseIncluded
-            ? (is_numeric($enterpriseAdditional) ? ($enterpriseAnnual + max(0, $users - $enterpriseIncluded) * (float) $enterpriseAdditional) / $months : null)
-            : $enterpriseAnnual / $months;
+            ? (is_numeric($enterpriseAdditional) ? max($minimumMonthlyPrice, ($enterpriseAnnual + max(0, $users - $enterpriseIncluded) * (float) $enterpriseAdditional) / $months) : null)
+            : max($minimumMonthlyPrice, $enterpriseAnnual / $months);
         $isAgency = strtolower((string) ($inputs['organization_type'] ?? '')) === 'agency';
         $clients = isset($inputs['clients']) && is_numeric($inputs['clients']) ? (float) $inputs['clients'] : (isset($inputs['client_count']) && is_numeric($inputs['client_count']) ? (float) $inputs['client_count'] : 0.0);
         $networkedReason = $users > $maximumSelfServeUsers

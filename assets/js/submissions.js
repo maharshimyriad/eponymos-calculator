@@ -76,6 +76,12 @@
             .catch(function () { notice('Technical flow logs could not be loaded.', true); });
     }
 
+    function openSubmission(id) {
+        api('/submissions/' + encodeURIComponent(id))
+            .then(renderDetail)
+            .catch(function () { notice('Submission could not be loaded.', true); });
+    }
+
     function renderFlowLogs(data) {
         var items = data.items || [];
         var h = '<div class="email-log-heading"><h2>Technical flow log</h2><p>Use request IDs and status details to investigate submission failures. Answer values are not stored here.</p><button type="button" class="button button-link-delete" data-delete-flow-logs>Delete all technical logs</button></div>' +
@@ -274,9 +280,7 @@
     });
 
     root.on('click', '[data-open-submission]', function () {
-        api('/submissions/' + $(this).data('open-submission'))
-            .then(renderDetail)
-            .catch(function () { notice('Submission could not be loaded.', true); });
+        openSubmission($(this).data('open-submission'));
     });
 
     root.on('click', '[data-close-submission]', function () {
@@ -312,7 +316,14 @@
             .catch(function () { notice('Submission could not be deleted.', true); });
     });
 
-    // Auto-load on page ready
-    $(function () { load(); });
+    // Load the list normally, or open a requested submission from an email link.
+    $(function () {
+        var submissionId = new URLSearchParams(window.location.search).get('submission_id');
+        if (submissionId && /^[1-9]\d*$/.test(submissionId)) {
+            openSubmission(submissionId);
+            return;
+        }
+        load();
+    });
 
 })(jQuery);

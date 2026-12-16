@@ -11,7 +11,7 @@ class PdfReport
     public function render(array $submission): string
     {
         if (!class_exists(Mpdf::class)) {
-            throw new \RuntimeException('mPDF is not available. Run composer install for the Eponymos plugin.');
+            throw new \RuntimeException('mPDF is N/A. Run composer install for the Eponymos plugin.');
         }
 
         $mpdf = new Mpdf($this->get_pdf_config());
@@ -227,7 +227,7 @@ class PdfReport
         if ($rows === '') {
             $rows = '<tr><td colspan="3" class="muted">No current-tool selection was recorded.</td></tr>';
         }
-        $contact_link = '<a href="' . $this->esc_attr(home_url('/contact-us/')) . '" style="display:inline-block;padding:2mm 4mm;background:#d94f87;color:#fff;text-decoration:none;font-weight:bold;">Contact us for pricing</a>';
+        $contact_link = '<a href="mailto:bill.carey@eponymos.com" style="display:inline-block;color:#2b2f36;text-decoration:underline;font-family:poppinssemibold;font-size:20pt;font-weight:500;line-height:1.1;white-space:nowrap;">Request Price</a>';
         $networked_price = $data['is_networked'] ? $contact_link : $this->money($data['monthly_price']) . '/mo';
         $rows .= '<tr class="cost"><td><b>Monthly software cost</b></td><td class="msc-td"><b class="pink">' . $networked_price . '</b></td><td class="msc-td"><b>' . $this->money($data['spend']) . '/mo</b></td></tr>';
         $summary = $data['is_networked']
@@ -289,7 +289,7 @@ class PdfReport
             . '<div class="content"><h1>' . ($data['is_networked'] ? '1. Your current software and Networked pricing' : '1. What switching to Eponymos™ saves you') . '</h1><p class="intro">' . $this->esc($intro) . '</p>'
             . '<table class="comparison"><thead><tr><th>Category</th><th>With Eponymos™</th><th>' . $this->esc($data['name']) . '\'s current stack</th></tr></thead><tbody>' . $rows . '</tbody></table>'
             . '<p class="note">Note: Prices shown are illustrative estimates, not vendor quotes. PR software estimates use buyer-reported Vendr median annual contracts from February 2026, converted to monthly amounts; social media and digital asset management prices are estimates. Actual costs vary by product, plan, users, distribution reach, and contract terms. Confirm current quotes before making a purchasing decision.</p>'
-            . '<div class="metrics"><table class="metric-values"><tr><td><div class="metric-value">' . ($data['annual_saving'] === null ? 'Not available' : $this->money($data['annual_saving'])) . '</div><div class="metric-label">software savings / year</div></td><td><div class="metric-value">' . ($data['hours'] === null ? 'N/A' : $this->number(ceil($data['hours'])) . ' hrs') . '</div><div class="metric-label">reclaimed / month</div></td><td class="metric-last"><div class="metric-value">' . ($data['productivity'] === null ? 'N/A' : $this->money($data['productivity'])) . '</div><div class="metric-label">productivity value / year</div></td></tr></table><p>' . $this->esc($data['pitch_text']) . '</p><p class="summary"><strong>' . $summary . '</strong></p></div>'
+            . '<div class="metrics"><table class="metric-values"><tr><td><div class="metric-value">' . ($data['annual_saving'] === null ? 'N/A' : $this->money($data['annual_saving'])) . '</div><div class="metric-label">software savings / year</div></td><td><div class="metric-value">' . ($data['hours'] === null ? 'N/A' : $this->number(ceil($data['hours'])) . ' hrs') . '</div><div class="metric-label">reclaimed / month</div></td><td class="metric-last"><div class="metric-value">' . ($data['productivity'] === null ? 'N/A' : $this->money($data['productivity'])) . '</div><div class="metric-label">productivity value / year</div></td></tr></table><p>' . $this->esc($data['pitch_text']) . '</p><p class="summary"><strong>' . $summary . '</strong></p></div>'
             . '</div></section>'
             . '<section class="page page-two" style="page: tech_report; page-break-before: always;">'
             . '<div class="content"><h1>2. Hyper-personalized pitching, not just better targeting</h1>'
@@ -301,7 +301,7 @@ class PdfReport
             . '<div class="content"><h1>3. What you gain beyond PR</h1>' . $page_three_cards . '</div></section>'
             . '<section class="page page-four" style="page: roi; page-break-before: always;">'
             . '<div class="content"><h1>4. Return on investment</h1>'
-            . '<div class="roi-card"><table class="roi-values"><tr><td><div class="metric-value">' . ($data['annual_investment'] === null ? $contact_link : $this->money($data['annual_investment'])) . '</div><div class="metric-label">annual investment</div></td><td><div class="metric-value">' . $this->money($data['annual_value']) . '</div><div class="metric-label">annual value delivered</div></td><td class="metric-last"><div class="metric-value">' . ($data['roi'] === null ? 'Not available' : '~' . $this->number($data['roi']) . '%') . '</div><div class="metric-label">estimated first-year ROI</div></td></tr></table><p>' . $this->esc($payback_text) . '</p></div>'
+            . '<div class="roi-card"><table class="roi-values"><tr><td><div class="metric-value">' . ($data['annual_investment'] === null ? $contact_link : $this->money($data['annual_investment'])) . '</div><div class="metric-label">annual investment</div></td><td><div class="metric-value">' . $this->money($data['annual_value']) . '</div><div class="metric-label">annual value delivered</div></td><td class="metric-last"><div class="metric-value">' . ($data['roi'] === null ? 'N/A' : '~' . $this->number($data['roi']) . '%') . '</div><div class="metric-label">estimated first-year ROI</div></td></tr></table><p>' . $this->esc($payback_text) . '</p></div>'
             . '<div class="roi-image-caption"><strong>Save on software.<br>Reclaim team hours.<br><span class="pink">Get more from your PR investment.</span></strong></div>'
             . '</div></section>'
             . '<section class="page page-five" style="page: predictability; page-break-before: always;">'
